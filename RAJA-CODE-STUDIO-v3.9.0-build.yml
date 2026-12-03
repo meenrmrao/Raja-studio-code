@@ -1,0 +1,55 @@
+name: RAJA CODE STUDIO v3.9.0 Android APK Build
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate project
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f settings.gradle.kts ] || [ -f settings.gradle ]; then
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          elif [ -f raja-code-studio/settings.gradle.kts ] || [ -f raja-code-studio/settings.gradle ]; then
+            echo "PROJECT_DIR=raja-code-studio" >> "$GITHUB_ENV"
+          else
+            echo "No Gradle project found at repository root or raja-code-studio/"
+            exit 1
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Vendor Monaco
+        run: |
+          if [ -f "$PROJECT_DIR/tools/vendor-monaco.sh" ]; then bash "$PROJECT_DIR/tools/vendor-monaco.sh"; fi
+      - name: Build Debug APK
+        run: |
+          cd "$PROJECT_DIR"
+          gradle --no-daemon assembleDebug --stacktrace
+      - name: Verify APK
+        run: |
+          test -f "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          ls -lh "$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RAJA-CODE-STUDIO-v3.9.0-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
